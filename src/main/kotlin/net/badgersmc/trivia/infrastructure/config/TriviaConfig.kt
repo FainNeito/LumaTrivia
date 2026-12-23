@@ -11,7 +11,7 @@ data class GameConfig(
 )
 data class MuteIncorrectConfig(val enabled: Boolean)
 data class ScheduleConfig(val enabled: Boolean, val times: List<String>)
-data class RewardConfig(val commands: List<String>, val points: Int)
+data class RewardConfig(val commands: List<String>, val points: Int, val balance: Int = 0)
 data class ContentFilterConfig(
     val enabled: Boolean, val logFiltered: Boolean,
     val blockedPatterns: List<String>, val requiredPattern: String,

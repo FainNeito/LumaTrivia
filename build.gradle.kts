@@ -46,12 +46,15 @@ dependencies {
     compileOnly("net.kyori:adventure-api:4.17.0")
     compileOnly("net.kyori:adventure-text-minimessage:4.17.0")
 
+    compileOnly("com.github.MilkBowl:VaultAPI:1.7.1") { isTransitive = false }
+
     // RoseChat (optional compileOnly — softdepend at runtime)
     compileOnly(files("libs/RoseChat-RC-2.jar"))
 
     // Testing
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")
+    testImplementation("com.github.MilkBowl:VaultAPI:1.7.1") { isTransitive = false }
     testImplementation("io.mockk:mockk:1.13.10")
     testImplementation("com.github.seeseemelk:MockBukkit-v1.21:3.127.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")

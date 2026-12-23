@@ -12,7 +12,7 @@ game:
   cooldown: 300
   channel: "global"
   mute-incorrect:
-    enabled: true
+    enabled: false
   schedule:
     enabled: true
     times:
@@ -144,16 +144,16 @@ game:
 # Reward Settings
 rewards:
   easy:
-    commands:
-      - "give %player% raw_gold 5"
+    balance: 5
+    commands: []
     points: 1
   medium:
-    commands:
-      - "give %player% raw_gold 10"
+    balance: 10
+    commands: []
     points: 2
   hard:
-    commands:
-      - "give %player% raw_gold 15"
+    balance: 15
+    commands: []
     points: 3
 
 # Content Filter Settings

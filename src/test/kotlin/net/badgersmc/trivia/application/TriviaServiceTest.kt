@@ -89,6 +89,29 @@ class TriviaServiceTest {
     }
 
     @Test
+    fun `configured balance pays the winning UUID once without issuing items`() {
+        val bank = mockk<net.milkbowl.vault.economy.Economy>()
+        val entry = mockk<org.bukkit.OfflinePlayer>()
+        every { server.pluginManager.isPluginEnabled("Vault") } returns true
+        every { server.servicesManager.load(net.milkbowl.vault.economy.Economy::class.java) } returns bank
+        every { bank.depositPlayer(entry, 5.0) } returns net.milkbowl.vault.economy.EconomyResponse(
+            5.0, 5.0, net.milkbowl.vault.economy.EconomyResponse.ResponseType.SUCCESS, null)
+        config = config.copy(rewards = mapOf("easy" to RewardConfig(emptyList(), 1, 5)))
+        service = TriviaService(plugin, config, fetcher, statsRepo, scheduler, chat)
+        val question = startQuestion()
+        val player = mockPlayer()
+        val id = player.uniqueId
+        every { server.getOfflinePlayer(id) } returns entry
+        service.tryClaimAnswer(id)
+        service.checkAnswer(player, question.correctAnswerLetter.lowercase())
+        verify(exactly = 0) { bank.depositPlayer(entry, 5.0) }
+        service.timeUp()
+        service.timeUp()
+        verify(exactly = 1) { bank.depositPlayer(entry, 5.0) }
+        verify(exactly = 0) { server.dispatchCommand(any(), any()) }
+    }
+
+    @Test
     fun `correct answer stays secret and unrewarded until time up`() {
         val question = startQuestion()
         val player = mockPlayer()

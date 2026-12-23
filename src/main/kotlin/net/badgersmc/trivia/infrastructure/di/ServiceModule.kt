@@ -141,6 +141,7 @@ class ServiceModule(val plugin: LumaTriviaPlugin) {
                 RewardConfig(
                     commands = (r["commands"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
                     points = (r["points"] as? Number)?.toInt() ?: 0,
+                    balance = (r["balance"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
                 )
             } ?: emptyMap()
 

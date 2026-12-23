@@ -133,7 +133,7 @@ class TriviaService(
 
         for ((playerId, playerName) in winners) {
             recordWin(playerId, playerName, question)
-            giveRewards(playerName, question.difficulty)
+            giveRewards(playerId, playerName, question.difficulty)
         }
 
         val mm = MiniMessage.miniMessage()
@@ -210,8 +210,20 @@ class TriviaService(
         statsRepo.save(stats)
     }
 
-    private fun giveRewards(playerName: String, difficulty: String) {
+    private fun giveRewards(playerId: UUID, playerName: String, difficulty: String) {
         val rewards = config.rewards[difficulty.lowercase()] ?: return
+        if (rewards.balance > 0) {
+            // Winners can disconnect between submitting and round resolution.
+            val paid = runCatching {
+                check(plugin.server.pluginManager.isPluginEnabled("Vault")) { "Vault disabled" }
+                val economy = checkNotNull(plugin.server.servicesManager.load(net.milkbowl.vault.economy.Economy::class.java))
+                val response = economy.depositPlayer(plugin.server.getOfflinePlayer(playerId), rewards.balance.toDouble())
+                check(response.transactionSuccess()) { response.errorMessage ?: "Deposit failed" }
+            }
+            paid.onFailure {
+                plugin.logger.severe("Check trivia deposit for $playerId amount=${rewards.balance}: ${it.message}")
+            }
+        }
         for (command in rewards.commands) {
             plugin.server.dispatchCommand(
                 plugin.server.consoleSender,

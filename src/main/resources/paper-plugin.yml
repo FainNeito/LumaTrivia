@@ -9,6 +9,10 @@ website: https://github.com/BadgersMC
 
 dependencies:
   server:
+    Vault:
+      load: BEFORE
+      required: false
+      join-classpath: true
     RoseChat:
       load: BEFORE
       required: false

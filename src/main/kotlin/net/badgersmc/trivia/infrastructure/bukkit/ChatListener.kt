@@ -13,7 +13,7 @@ import org.bukkit.event.player.AsyncPlayerChatEvent
  * Uses Bukkit's AsyncPlayerChatEvent (not Paper's AsyncChatEvent) to avoid
  * Component-type mismatches and priority conflicts with RoseChat.
  *
- * During an active round, messages in the trivia answer channel are suppressed.
+ * Only answer submissions are consumed. Ordinary conversations continue during a round.
  * Valid answers are locked in once per player and correctness stays secret until time expires.
  */
 class ChatListener(
@@ -77,15 +77,6 @@ class ChatListener(
                     }
                 }
             )
-        } else {
-            event.isCancelled = true
-            val hint = if (question.answerCount == 2 && question.type == "boolean") {
-                lang.msg("game.hint.truefalse")
-            } else {
-                val last = 'a' + (question.answerCount - 1)
-                lang.msg("game.hint.letters", "first" to "a", "last" to last.toString())
-            }
-            player.sendMessage(hint)
         }
     }
 }

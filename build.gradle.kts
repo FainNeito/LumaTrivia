@@ -97,6 +97,7 @@ tasks.withType<ShadowJar> {
 }
 
 tasks.processResources {
+    inputs.property("pluginVersion", project.version)
     filesMatching("paper-plugin.yml") {
         expand("version" to project.version)
     }

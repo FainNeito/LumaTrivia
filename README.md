@@ -13,6 +13,7 @@ Powered by https://opentdb.com/
 - Three difficulty levels (Easy, Medium, Hard)
 - Point-based reward system
 - Player statistics and leaderboard
+- Persistent per-player trivia opt-in, including uninterrupted chat when opted out
 - Configurable cooldowns and timers
 - Optional scheduled games
 - Async question fetching and caching
@@ -30,6 +31,8 @@ Powered by https://opentdb.com/
 
 ## Commands
 
+- `/trivia toggle` - Toggle trivia participation (on by default)
+- `/trivia on` / `/trivia off` - Explicitly join or leave trivia participation
 - `/trivia start` - Start a new trivia game
 - `/trivia stats` - View your trivia statistics
 - `/trivia top` - View the leaderboard
@@ -43,12 +46,14 @@ Powered by https://opentdb.com/
 
 ## Configuration
 
-The plugin is highly configurable. Here's an example configuration:
+The plugin is highly configurable. Reward commands support `%player%` (display name), `%uuid%` (stable player UUID), and `%place%` (paid placement). Vanilla `give %player% ...` commands from existing configurations automatically target the player's UUID, so Bedrock/Floodgate names work without a config migration. Other plugin commands retain their `%player%` behavior.
+
+Here's an example configuration:
 
 ```yaml
 # Game Settings
 game:
-  answer-time: 30    # Seconds to answer each question
+  answer-time: 10    # Seconds to answer each question
   cooldown: 300      # Seconds between trivia games
   schedule:          # Optional scheduled games
     enabled: true
@@ -62,17 +67,17 @@ rewards:
   easy:
     commands:
       - "eco give %player% 100"
-      - "give %player% diamond 1"
+      - "give %uuid% diamond 1"
     points: 1
   medium:
     commands:
       - "eco give %player% 250"
-      - "give %player% diamond 3"
+      - "give %uuid% diamond 3"
     points: 2
   hard:
     commands:
       - "eco give %player% 500"
-      - "give %player% diamond 5"
+      - "give %uuid% diamond 5"
     points: 3
 ```
 
@@ -121,6 +126,13 @@ This plugin uses Gradle. To build:
 ```
 
 The built jar will be in `build/libs/`.
+
+Network builds can use `-ProseChatJar=/path/to/the/built/RoseChat.jar` or
+`ROSECHAT_JAR` to compile against their actual companion. The Gradle property
+takes precedence. Explicit missing inputs fail; no argument retains the legacy
+checked-in API. Neither path shades RoseChat runtime classes into Trivia.
+See [network API verification](docs/network-api-verification.md) for the exact
+companion pin and the distinction between compilation and live acceptance.
 
 ## Testing
 

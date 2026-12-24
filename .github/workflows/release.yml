@@ -48,6 +48,19 @@ jobs:
           RELEASE_VERSION: ${{ steps.bump.outputs.version }}
         run: ./gradlew shadowJar --no-daemon -PreleaseVersion="$RELEASE_VERSION"
 
+      - name: Verify embedded plugin version
+        env:
+          RELEASE_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, zipfile
+          expected = os.environ["RELEASE_VERSION"]
+          with zipfile.ZipFile(f"build/libs/LumaTrivia-{expected}.jar") as jar:
+              lines = jar.read("paper-plugin.yml").decode().splitlines()
+          if [line for line in lines if line.startswith("version:")] != [f"version: '{expected}'"]:
+              raise SystemExit(f"paper-plugin.yml does not declare version {expected}")
+          PY
+
       - name: Create Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2
         with:

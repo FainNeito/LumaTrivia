@@ -109,8 +109,9 @@ class TriviaServiceTest {
         service.tryClaimAnswer(player.uniqueId)
         service.checkAnswer(player, question.correctAnswerLetter.lowercase())
         service.timeUp()
-        verify(exactly = 1) { server.dispatchCommand(console, "eco give ${player.name} 15") }
-        verify(exactly = 0) { server.pluginManager.isPluginEnabled("Vault") }
+        val name = player.name
+        verify(exactly = 1) { server.dispatchCommand(console, "eco give $name 15") }
+        verify(exactly = 0) { server.getOfflinePlayer(any<UUID>()) }
     }
 
     @Test

@@ -15,6 +15,8 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.java.JavaPlugin
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.logging.Level
 
 /**
  * Core trivia game lifecycle service (REQ-001..007, REQ-012, REQ-015).
@@ -30,6 +32,10 @@ class TriviaService(
 ) {
     enum class AnswerResult { CORRECT, WRONG, ALREADY_ANSWERED, NO_GAME }
 
+    // Existing configs use 'give %player% ...'; only vanilla give should
+    // translate that legacy player-name target into a UUID.
+    private val vanillaGivePlayerArg = Regex("""^(\s*(?:minecraft:)?give\s+)%player%(?=\s|$)""", RegexOption.IGNORE_CASE)
+
     /** Callback for broadcasting components to all players. */
     var broadcast: ((message: Component) -> Unit)? = null
     /** Callback for fetching questions asynchronously (called when cache is empty). */
@@ -41,9 +47,15 @@ class TriviaService(
     private var gameActive: Boolean = false
     private var gameTaskId: Int = -1
     private var cooldownUntil: Long = 0L
+    private data class CorrectSubmission(
+        val playerId: UUID,
+        val playerName: String,
+        val ipAddress: String?,
+    )
+
     private var currentQuestionData: Question? = null
     private val answeredPlayers: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
-    private val correctPlayers: MutableMap<UUID, String> = ConcurrentHashMap()
+    private val correctSubmissions = CopyOnWriteArrayList<CorrectSubmission>()
 
     val currentQuestion: Question? get() = currentQuestionData
     val isActive: Boolean get() = gameActive
@@ -91,7 +103,7 @@ class TriviaService(
         val question = fetcher.poll() ?: return false
         currentQuestionData = question
         answeredPlayers.clear()
-        correctPlayers.clear()
+        correctSubmissions.clear()
         gameActive = true
 
         val mm = MiniMessage.miniMessage()
@@ -114,7 +126,11 @@ class TriviaService(
         val question = currentQuestionData ?: return AnswerResult.NO_GAME
 
         if (question.isCorrectAnswer(answer)) {
-            correctPlayers[player.uniqueId] = player.name
+            correctSubmissions += CorrectSubmission(
+                playerId = player.uniqueId,
+                playerName = player.name,
+                ipAddress = player.address?.address?.hostAddress?.substringBefore('%'),
+            )
             return AnswerResult.CORRECT
         }
 
@@ -126,16 +142,13 @@ class TriviaService(
     fun timeUp() {
         if (!gameActive) return
         val question = currentQuestionData
-        val winners = correctPlayers.toMap()
+        val winners = correctSubmissions.toList()
         endGame()
 
         if (question == null) return
 
-        for ((playerId, playerName) in winners) {
-            recordWin(playerId, playerName, question)
-            giveRewards(playerId, playerName, question.difficulty)
-        }
-
+        // Resolve the public round result first. A failed economy command must
+        // never suppress the answer reveal or the list of correct players.
         val mm = MiniMessage.miniMessage()
         broadcast?.invoke(
             mm.deserialize(
@@ -146,8 +159,20 @@ class TriviaService(
         if (winners.isEmpty()) {
             broadcast?.invoke(mm.deserialize("<gray>No one answered correctly this round.</gray>"))
         } else {
-            val names = winners.values.joinToString(", ") { mm.escapeTags(it) }
+            val names = winners.joinToString(", ") { mm.escapeTags(it.playerName) }
             broadcast?.invoke(mm.deserialize("<green>Correct:</green> <white>$names</white>"))
+        }
+
+        // Every correct answer counts toward stats/leaderboard, even when the
+        // player is outside the economy payout window or shares an IP.
+        winners.forEach { winner ->
+            recordWin(winner.playerId, winner.playerName, question)
+        }
+
+        // Economy rewards are intentionally scarcer: earliest qualifying
+        // correct submissions win, with optional one-paid-account-per-IP gating.
+        selectPaidWinners(winners).forEachIndexed { index, winner ->
+            giveRewards(winner.playerId, winner.playerName, question.difficulty, index + 1)
         }
     }
 
@@ -191,7 +216,7 @@ class TriviaService(
         // Release any legacy/platform mutes — round is over.
         chat.clearMutes()
         answeredPlayers.clear()
-        correctPlayers.clear()
+        correctSubmissions.clear()
         cooldownUntil = System.currentTimeMillis() + (config.game.cooldown * 1000L)
     }
 
@@ -210,9 +235,28 @@ class TriviaService(
         statsRepo.save(stats)
     }
 
-    private fun giveRewards(playerId: UUID, playerName: String, difficulty: String) {
-        val rewards = config.rewards[difficulty.lowercase()] ?: return
-        if (rewards.balance > 0) {
+    private fun selectPaidWinners(winners: List<CorrectSubmission>): List<CorrectSubmission> {
+        val payout = config.game.rewardPayout
+        if (payout.maxPaidWinners <= 0) return emptyList()
+
+        val claimedIps = mutableSetOf<String>()
+        val paid = ArrayList<CorrectSubmission>(payout.maxPaidWinners)
+        for (winner in winners) {
+            if (payout.onePerIp) {
+                val ip = winner.ipAddress
+                if (ip != null && !claimedIps.add(ip)) continue
+            }
+            paid += winner
+            if (paid.size >= payout.maxPaidWinners) break
+        }
+        return paid
+    }
+
+    private fun giveRewards(playerId: UUID, playerName: String, difficulty: String, place: Int) {
+        val payout = config.game.rewardPayout
+        val rewards = config.rewards[difficulty.lowercase()]
+        // Placement commands replace the difficulty payout, including Vault.
+        if (place !in payout.placementCommands && rewards != null && rewards.balance > 0) {
             // Winners can disconnect between submitting and round resolution.
             val paid = runCatching {
                 check(plugin.server.pluginManager.isPluginEnabled("Vault")) { "Vault disabled" }
@@ -224,11 +268,30 @@ class TriviaService(
                 plugin.logger.severe("Check trivia deposit for $playerId amount=${rewards.balance}: ${it.message}")
             }
         }
-        for (command in rewards.commands) {
-            plugin.server.dispatchCommand(
-                plugin.server.consoleSender,
-                command.replace("%player%", playerName)
-            )
+        val commands = if (payout.placementCommands.containsKey(place)) {
+            payout.placementCommands[place].orEmpty()
+        } else {
+            rewards?.commands.orEmpty()
+        }
+
+        for (command in commands) {
+            val uuidTargeted = vanillaGivePlayerArg.replace(command) { match ->
+                "${match.groupValues[1]}$playerId"
+            }
+            val rendered = uuidTargeted
+                .replace("%uuid%", playerId.toString())
+                .replace("%player%", playerName)
+                .replace("%place%", place.toString())
+
+            try {
+                plugin.server.dispatchCommand(plugin.server.consoleSender, rendered)
+            } catch (e: Exception) {
+                plugin.logger.log(
+                    Level.WARNING,
+                    "Trivia reward failed for $playerName ($playerId) at placement $place: $rendered",
+                    e,
+                )
+            }
         }
     }
 }

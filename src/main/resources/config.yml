@@ -8,11 +8,16 @@ api:
 
 # Game Settings
 game:
-  answer-time: 30
+  answer-time: 10
   cooldown: 300
   channel: "global"
   mute-incorrect:
     enabled: false
+  # Keep difficulty-based Vault payouts unless a placement overrides them.
+  reward-payout:
+    max-paid-winners: 3
+    one-per-ip: true
+    placements: {}
   schedule:
     enabled: true
     times:

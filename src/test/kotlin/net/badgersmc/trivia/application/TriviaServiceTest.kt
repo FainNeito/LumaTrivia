@@ -115,6 +115,25 @@ class TriviaServiceTest {
     }
 
     @Test
+    fun `a failed stats write does not stop other stats or round payments`() {
+        val question = startQuestion()
+        val first = mockPlayer(name = "First")
+        val second = mockPlayer(name = "Second")
+        val firstId = first.uniqueId
+        val secondId = second.uniqueId
+        every { statsRepo.save(match { it.playerId == firstId }) } throws java.sql.SQLException("busy")
+        for (player in listOf(first, second)) {
+            service.tryClaimAnswer(player.uniqueId)
+            service.checkAnswer(player, question.correctAnswerLetter.lowercase())
+        }
+        service.timeUp()
+        service.timeUp()
+        verify(exactly = 1) { statsRepo.save(match { it.playerId == secondId }) }
+        verify(exactly = 1) { server.dispatchCommand(console, "eco give First 15") }
+        verify(exactly = 1) { server.dispatchCommand(console, "eco give Second 10") }
+    }
+
+    @Test
     fun `configured balance pays the winning UUID once without issuing items`() {
         val bank = mockk<net.milkbowl.vault.economy.Economy>()
         val entry = mockk<org.bukkit.OfflinePlayer>()

@@ -166,7 +166,12 @@ class TriviaService(
         // Every correct answer counts toward stats/leaderboard, even when the
         // player is outside the economy payout window or shares an IP.
         winners.forEach { winner ->
-            recordWin(winner.playerId, winner.playerName, question)
+            try {
+                recordWin(winner.playerId, winner.playerName, question)
+            } catch (failure: Exception) {
+                // A stats failure must not abort settlement or replay any deposits.
+                plugin.logger.log(Level.WARNING, "Trivia stats failed for ${winner.playerId}", failure)
+            }
         }
 
         // Economy rewards are intentionally scarcer: earliest qualifying

@@ -101,6 +101,19 @@ class TriviaServiceTest {
     }
 
     @Test
+    fun `placement overrides prevent duplicate Vault payouts`() {
+        config = config.copy(rewards = mapOf("easy" to RewardConfig(emptyList(), 1, 5)))
+        service = TriviaService(plugin, config, fetcher, statsRepo, scheduler, chat)
+        val question = startQuestion()
+        val player = mockPlayer()
+        service.tryClaimAnswer(player.uniqueId)
+        service.checkAnswer(player, question.correctAnswerLetter.lowercase())
+        service.timeUp()
+        verify(exactly = 1) { server.dispatchCommand(console, "eco give ${player.name} 15") }
+        verify(exactly = 0) { server.pluginManager.isPluginEnabled("Vault") }
+    }
+
+    @Test
     fun `configured balance pays the winning UUID once without issuing items`() {
         val bank = mockk<net.milkbowl.vault.economy.Economy>()
         val entry = mockk<org.bukkit.OfflinePlayer>()
@@ -108,7 +121,10 @@ class TriviaServiceTest {
         every { server.servicesManager.load(net.milkbowl.vault.economy.Economy::class.java) } returns bank
         every { bank.depositPlayer(entry, 5.0) } returns net.milkbowl.vault.economy.EconomyResponse(
             5.0, 5.0, net.milkbowl.vault.economy.EconomyResponse.ResponseType.SUCCESS, null)
-        config = config.copy(rewards = mapOf("easy" to RewardConfig(emptyList(), 1, 5)))
+        config = config.copy(
+            game = config.game.copy(rewardPayout = RewardPayoutConfig(3, true, emptyMap())),
+            rewards = mapOf("easy" to RewardConfig(emptyList(), 1, 5)),
+        )
         service = TriviaService(plugin, config, fetcher, statsRepo, scheduler, chat)
         val question = startQuestion()
         val player = mockPlayer()

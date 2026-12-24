@@ -24,19 +24,19 @@ jobs:
       - name: Bump version
         id: bump
         run: |
-          LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
-          if [ -z "$LATEST" ]; then
-            BASE=$(grep -oP 'version\\s*=\\s*findProperty.*\\?\\s*:\\s*"\\K[^"]+' build.gradle.kts)
-            MAJOR=$(echo "$BASE" | cut -d. -f1)
-            MINOR=$(echo "$BASE" | cut -d. -f2)
-            PATCH=$(echo "$BASE" | cut -d. -f3)
-          else
-            VER="${LATEST#v}"
-            MAJOR=$(echo "$VER" | cut -d. -f1)
-            MINOR=$(echo "$VER" | cut -d. -f2)
-            PATCH=$(echo "$VER" | cut -d. -f3)
+          set -euo pipefail
+          # Only stable vX.Y.Z tags participate in patch numbering.
+          LATEST=$(git tag --sort=-v:refname | awk '/^v[0-9]+[.][0-9]+[.][0-9]+$/ && !found { print; found=1 }')
+          BASE="${LATEST#v}"
+          if [[ -z "$BASE" ]]; then
+            # A new fork has no tags. Read the releaseVersion fallback from Gradle.
+            BASE=$(sed -nE 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*findProperty\("releaseVersion"\).*\?:[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*$/\1/p' build.gradle.kts)
           fi
-          NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          if [[ ! "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected one X.Y.Z releaseVersion fallback in build.gradle.kts"
+            exit 1
+          fi
+          NEXT="${BASE%.*}.$((10#${BASE##*.} + 1))"
           echo "Latest tag: ${LATEST:-none}, bumping to v$NEXT"
           echo "version=$NEXT" >> "$GITHUB_OUTPUT"
 
@@ -51,6 +51,7 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2
         with:
+          target_commitish: ${{ github.sha }}
           tag_name: v${{ steps.bump.outputs.version }}
           name: LumaTrivia v${{ steps.bump.outputs.version }}
           files: build/libs/LumaTrivia-${{ steps.bump.outputs.version }}.jar
